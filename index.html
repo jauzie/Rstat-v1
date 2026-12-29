@@ -793,13 +793,27 @@ function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('s
 const WA = {
   link(msg) { return 'https://wa.me/' + CONFIG.whatsapp.replace(/\D/g, '') + '?text=' + encodeURIComponent(msg); },
   msgFor(item) { return (!item || item === 'general') ? CONFIG.waGeneral : CONFIG.waTemplate.replace('{item}', item); },
-  open(msg) { window.open(this.link(msg), '_blank', 'noopener'); }
+  // Buka WhatsApp. Bila tab baru diblokir (browser dalam aplikasi, pratinjau, popup blocker),
+  // pindah langsung di tab yang sama supaya WhatsApp tetap terbuka.
+  open(msg) {
+    const url = this.link(msg);
+    let w = null;
+    try { w = window.open(url, '_blank', 'noopener'); } catch (e) { w = null; }
+    if (!w) window.location.href = url;
+  },
+  linkFor(el) { return this.link(el.dataset.waMsg || this.msgFor(el.dataset.wa)); },
+  // Semua <a data-wa> diberi href WhatsApp asli, jadi tetap jalan walau JavaScript diblokir.
+  wire(root = document) {
+    root.querySelectorAll('a[data-wa]').forEach(a => { a.href = this.linkFor(a); a.target = '_blank'; a.rel = 'noopener'; });
+  }
 };
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-wa]'); if (!el) return;
+  if (el.tagName === 'A') { el.href = WA.linkFor(el); return; }   // biarkan browser membuka link aslinya
   e.preventDefault();
   WA.open(el.dataset.waMsg || WA.msgFor(el.dataset.wa));
 });
+new MutationObserver(() => WA.wire()).observe(document.documentElement, { childList: true, subtree: true });
 
 /* =====================================================================
    VISUAL STATISTIK (SVG)
@@ -950,7 +964,7 @@ function schema() {
     makesOffer: C.packages.filter(p => p.price).map(p => ({ '@type': 'Offer', name: 'Paket ' + p.name, price: p.price, priceCurrency: 'IDR' })) });
   document.head.appendChild(s);
 }
-heroCharts(); render(); initUI(); schema();
+heroCharts(); render(); WA.wire(); initUI(); schema();
 </script>
 </body>
 </html>
